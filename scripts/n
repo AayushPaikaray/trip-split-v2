@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Run any command inside a Node container with the project mounted.
+#   ./scripts/n npm install
+#   N_PORT=3000 ./scripts/n npm run dev -- -H 0.0.0.0
+set -euo pipefail
+cd "$(dirname "$0")/.."
+args=(--rm -v "$PWD":/app:Z -v tripsplit-npm:/root/.npm -w /app -e NEXT_TELEMETRY_DISABLED=1)
+[ -t 0 ] && args+=(-it)
+[ -f .env.local ] && args+=(--env-file .env.local)
+[ -n "${N_PORT:-}" ] && args+=(-p "${N_PORT}:${N_PORT}")
+exec podman run "${args[@]}" docker.io/library/node:24 "$@"
