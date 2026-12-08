@@ -1,171 +1,248 @@
 # TripSplit
 
-A collaborative group trip planner: plan a multi-stop route together, track shared expenses as you go, and settle up at the end with the fewest possible payments.
+**A collaborative group trip planner with multi-stop routes, shared expense tracking, and fair end-of-trip settlement.**
 
-Built solo for the GDG IIT Patna × Hack2Skill "TripSplit" problem statement.
+Built for the **GDG IIT Patna × Hack2Skill — TripSplit** challenge.
 
-- **Live app:** _added after deployment_
-- **Try it in 10 seconds:** open the app and tap **Try the demo trip**. You get a private copy of a six-day Rajasthan trip (4 people, 5 stops, 8 expenses, one late joiner) with a guided tour.
+- **Live application:** https://tripsplit-v2.vercel.app
+- **Source code:** https://github.com/AayushPaikaray/trip-split-v2
+- **Quick demo:** Open the app and select **Try the demo trip**. It creates a private, pre-filled six-day Rajasthan trip with four people, five stops, eight expenses, and a late joiner.
 
-## What it does
+## Chosen challenge vertical
 
-### Core requirements
+**Collaborative group trip planning and expense settlement.**
 
-| Requirement | Where in the app |
+The application addresses the challenge's central workflow: a group plans a route with multiple stops, collaborates as membership changes, records shared costs during the trip, and receives a fair settlement plan at the end.
+
+## How it works
+
+1. An admin creates a trip with its name, origin, destination, dates, and currency.
+2. Members join through a share link or join code. Their join time is recorded.
+3. The group builds and edits a shared multi-stop route, choosing a travel mode for each leg.
+4. Members record expenses, choose who paid, and select participants or enter exact shares.
+5. The app calculates balances deterministically as expenses are saved.
+6. When the trip is closed, the summary shows spending analysis and a simplified set of payments.
+
+Trip data is stored in Supabase. Row Level Security and database-side checks enforce access and important business rules. Supabase Realtime distributes updates, with periodic refetch as a fallback.
+
+## Core requirements
+
+| Challenge requirement | Implementation |
 |---|---|
-| Create a trip (name, origin, destination, dates, base currency) | Home → **Create a trip** |
-| Invite by link or join code | **Invite** button in the header, People tab (link, 6-character code, QR) |
-| Join an ongoing trip at any time; join date and time recorded | `/join/CODE` → enter a name. People tab shows "joined 4 Dec, 6:12 pm" |
-| Mark someone as left so they aren't charged later | People → person → **Mark as left** (or set a last day) |
-| Admin and Member roles | People tab; role chips; admin-only actions enforced in the database |
-| Everyone sees the same data, live | Supabase Realtime, plus refetch on focus and every 20 s as a fallback |
-| Multi-stop route, add / remove / edit / reorder, insert mid-route | Route tab: drag handle or arrows, "+" between any two stops |
-| Travel mode per leg (car/cab, bus, train, flight, bike, walk) | Tap the chip between two stops |
-| Arrival, departure, length of stay, notes per stop | Tap a stop |
-| Expenses with title, amount, category, date, payer, participants | **+ Expense** on every tab |
-| Equal split and exact amounts | Split toggle in the expense form |
-| Late joiner / early leaver rule, with admin override | See [How the late-joiner rule works](#how-the-late-joiner-rule-works) |
-| Fixed / pre-booked costs with a chosen list of payers | "Fixed or pre-booked cost" switch in the expense form |
-| Rounding that always adds up | See [Splitting and rounding](#splitting-and-rounding) |
+| Create trips with name, origin, destination, dates, and currency | Home → **Create a trip** |
+| Invite others by link or join code | **Invite** button; link, six-character code, and QR |
+| Join an ongoing trip; record join time | `/join/CODE`; People tab shows join date/time |
+| Mark a member as left | People → member → **Mark as left** / set last day |
+| Admin and Member roles | People tab; admin-only database actions |
+| Shared data across users | Supabase Realtime, focus refetch, and 20-second fallback refetch |
+| Multi-stop route | Add, remove, edit, and reorder stops; insert between existing stops |
+| Travel mode for every leg | Car/cab, bus, train, flight, bike/two-wheeler, and walking |
+| Stop details | Planned arrival/departure, stay duration, and notes |
+| Expense tracking | Title, amount, category, date, payer, and selected participants |
+| Equal and exact splits | Expense form supports both |
+| Late joiner and early leaver rules | Eligibility windows; see details below |
+| Fixed / pre-booked costs | Expense form supports a chosen participant list |
+| Exact rounding | Integer minor-unit calculations; see details below |
 | Live balances | Balances tab |
-| End-of-trip analysis: totals, per person, category chart, day-wise trend, paid vs consumed, minimised settlement | Summary tab (final once the admin closes the trip) |
+| End-of-trip analysis | Total and per-person spend, category and day-wise charts, paid vs. consumed, settlement |
 
-### Extra features
+## Extra features
 
-- **Realtime sync and presence**: changes appear on every device without refreshing; avatars show who is online.
-- **Demo trip + guided tour**: one tap creates a pre-filled trip and walks through the main flow ("?" in the header replays it).
-- **Magic add**: type or speak "Riya paid 2400 for dinner, split with everyone" and the expense form fills itself in for review. Works without an AI key through a built-in parser.
-- **AI route draft**: describe the trip and get suggested intermediate stops with travel modes; pick which to add.
-- **AI stop ideas**: places to visit, local food and tips per stop, shared with the group.
-- **Route map and travel estimates**: OpenStreetMap map of the route; distance and time for every leg.
-- **Spend on the map**: every expense is tagged with the stop the group was at; see spend per stop on the map, the timeline and the summary.
-- **Weather per stop**: forecast for the arrival day.
-- **Per-person budget**: optional budget with a live "on track / projected to go over / over" bar, prorated for late joiners.
-- **UPI settle-up and mark paid**: pay a settlement by UPI link or QR, mark it paid, and balances update for everyone.
-- **Trip Wrapped**: a swipeable, shareable recap (total, distance, biggest day, top category, who paid most, payments needed).
-- **Installable PWA**: add to the home screen; a friendly offline page.
-- **People without the app**: the admin can add a person by name; they can claim that seat later from the invite link.
-- **Conflict-safe editing**: if two people edit the same thing, the second sees both versions and chooses; nothing is silently overwritten.
-- **Activity log**, **share summary to chat**, **dark mode**.
+The following features are implemented in the project; external-service-dependent features can be affected by provider availability and rate limits.
 
-**AI never touches the money.** Gemini only proposes text (stops, tips, form fields). Amounts typed by the user are parsed by the app, and every share, balance and settlement is computed by the deterministic code in `src/lib/money/`.
+- **Demo trip and guided tour:** one-tap sample trip with an in-app walkthrough.
+- **Magic Add:** type or speak a natural-language expense description; the parsed form is presented for review. A built-in parser is available without an AI key.
+- **AI route drafting:** Gemini-based suggestions for intermediate stops and travel modes. **Current status: not verified working in production; route drafting has returned a generic failure during testing. Do not rely on this feature for the core trip workflow.**
+- **AI stop ideas:** suggestions for places, local food, and tips.
+- **Route map and travel estimates:** OpenStreetMap map; OSRM road routing and estimates for other modes.
+- **Spend on the map:** associate expenses with stops and view spend by stop.
+- **Weather per stop:** arrival-day forecast through Open-Meteo.
+- **Per-person budget:** budget tracking with a live status indicator and late-joiner proration.
+- **UPI settle-up:** payment link or QR and mark-as-paid flow.
+- **Trip Wrapped:** shareable recap of trip spending and highlights.
+- **Installable PWA:** add to home screen and offline fallback page.
+- **Guest seats:** admin can add a person who can claim the seat later.
+- **Conflict-aware editing:** stale-version checks surface conflicting edits instead of silently overwriting them.
+- **Activity log, shareable summary, and dark mode.**
 
-## Tech stack
+AI is not used to calculate money. Expense shares, balances, and settlement are computed by deterministic application/database logic.
 
-| Layer | Choice |
-|---|---|
-| Frontend | Next.js 16 (App Router, TypeScript), Tailwind CSS 4, shadcn/ui (Base UI), TanStack Query, Recharts, React Leaflet, dnd-kit |
-| Backend | Supabase: Postgres with Row Level Security, RPC functions, anonymous Auth, Realtime |
-| AI | Gemini API (free tier) through three server routes |
-| Free services | OpenStreetMap tiles, Photon / Nominatim geocoding, OSRM routing, Open-Meteo weather |
-| Hosting | Vercel |
-| Tests | Vitest (87 unit tests on the money and trip logic) |
+## Late joiners and early leavers
 
-```
-Browser (Next.js client)
-  ├─ reads  ──────────────► Supabase Postgres (RLS: members of the trip only)
-  ├─ writes ──────────────► Postgres RPC functions (role checks, validation, atomic)
-  ├─ live updates ◄──────── Supabase Realtime (one channel per trip)
-  └─ /api/suggest, /api/parse-expense, /api/draft-route, /api/geocode
-                           (Next.js routes on Vercel → Gemini / geocoders)
-```
+Each member has an active window: an inclusive start date and optional inclusive last day. The join timestamp is also recorded separately.
 
-## How the late-joiner rule works
+- A member is eligible for an expense when its date falls within their active window.
+- The expense form preselects eligible members.
+- A regular member cannot include someone outside their active window. An admin can explicitly override this; the share is recorded as an admin inclusion.
+- The same rule applies after a member's last day.
+- Expense shares are snapshots and do not silently change if membership dates are edited later. The app identifies affected expenses and offers a re-split.
+- Database validation checks eligibility when an expense is saved.
 
-Every member has an **active window**: an "on trip from" date and an optional "last day" (both inclusive). The join timestamp is recorded separately and never changes.
-
-- A member is **eligible** for an expense when the expense date falls inside their window.
-- The expense form preselects only eligible members. Someone who joins on Day 4 is not offered for a Day 2 dinner, and is not charged for it.
-- A regular member cannot add an ineligible person. The **admin** can, explicitly; that share is stored with an "Included by admin" flag and shown with a badge.
-- The same rule covers people who leave early: after their last day they are no longer included by default.
-- Shares are a snapshot taken when an expense is saved; they never change behind anyone's back. If the admin later changes someone's dates, the app lists the expenses that now fall outside the window and offers to remove the person and re-split them.
-- The database re-checks eligibility on every save, so the rule cannot be bypassed from a modified client.
-
-In the demo trip, Neha joins on Day 4: she shares the scooter rental (Day 4) but not the Jaipur hotel or the Day 2 dinner.
+In the demo, Neha joins on Day 4: she shares the scooter rental on Day 4, but not the earlier hotel or dinner expenses.
 
 ## Splitting and rounding
 
-All money is stored and calculated as whole minor units (paise). No floating point.
+Money is represented as whole minor units (paise), not floating-point values.
 
-- **Equal split:** each person gets `floor(amount / n)`; the leftover paise are handed out one each, in join order. ₹1,000 between three people is 333.34 + 333.33 + 333.33.
-- **Exact split:** the entered amounts must add up to the total; the form shows how much is left to assign and the database rejects a mismatch.
-- **Payer in the split:** a balance is `paid − own shares`, so a payer's own share is never counted as owed to themselves.
+- **Equal split:** divide the total into integer shares; distribute remaining paise one at a time in join order. For example, ₹1,000 split three ways becomes ₹333.34, ₹333.33, and ₹333.33.
+- **Exact split:** entered participant amounts must add up to the expense total. The form shows the remaining amount, and the database rejects a mismatch.
+- **Payer included:** a person's net balance is amount paid minus their own consumption share, so they are not treated as owing themselves.
 
-## Settlement (debt simplification)
+## Settlement logic
 
-1. Compute each person's net balance (paid − consumed, adjusted for payments already recorded). Circular debts cancel out here.
-2. For groups of up to 12 people with a non-zero balance, a bitmask dynamic programme finds the largest number of sub-groups whose balances sum to zero. That gives the true minimum number of payments (people − groups).
-3. Inside each group, the biggest debtor pays the biggest creditor until everyone is at zero. Larger groups use this greedy step directly (at most n − 1 payments).
+1. Calculate each member's net balance: amount paid minus amount consumed, adjusted for payments already recorded.
+2. Circular debts cancel naturally when net balances are computed.
+3. For up to 12 non-zero balances, a bitmask dynamic-programming approach finds the maximum number of zero-sum groups, minimizing the number of transfers.
+4. Within each group, debtors pay creditors until all balances reach zero. Larger groups use a greedy settlement step.
 
-The result is deterministic. For the demo trip: Riya → Aman ₹2,683.33, Riya → Neha ₹200.00, Karan → Aman ₹3,133.33.
+The settlement result is deterministic. It is not generated by Gemini or any other LLM.
 
-## Concurrency
+## Concurrency and data integrity
 
-- Expenses and trip settings carry a version number. A save with a stale version is rejected and the user chooses between "theirs" and "mine".
-- An expense and its shares are written in one transaction, so nobody can see a half-saved split.
-- Stop order uses fractional positions computed in the database under a per-trip lock, so two people inserting or reordering at the same moment both succeed and everyone converges on the same order.
+- Expense and trip-setting records use version checks. A stale save is rejected so the user can resolve the conflict.
+- An expense and its shares are written transactionally.
+- Stop ordering is updated in the database under a per-trip lock so concurrent insertions/reorders do not silently overwrite one another.
+- Supabase Row Level Security restricts trip data to authorized trip members.
 
-## Run it locally
+## Assumptions and design decisions
 
-Prerequisites: Node.js 20.9+ (or use the container wrapper below) and a free Supabase project.
+- A trip uses one base currency; multi-currency conversion is not supported.
+- A member's active window is date-based and inclusive. The join timestamp is retained separately for audit/display.
+- Expense participation is captured when the expense is created. Later membership changes do not silently rewrite historical shares.
+- Admin overrides are explicit and recorded rather than silently changing eligibility.
+- Exact split amounts must sum to the expense total; the system does not infer missing amounts.
+- Road travel estimates use a routing service. For modes without a supported route profile, displayed duration is an estimate based on distance and typical speed, not a booking-grade timetable.
+- AI suggestions are optional and non-authoritative. If Gemini or another external service is unavailable, core trip, expense, balance, and settlement workflows should remain usable.
+- Offline mode is limited to the offline fallback experience; trip edits require a network connection.
+- One active window per member is supported. A member who leaves and later rejoins cannot currently express multiple separate active periods in one trip.
 
-1. **Supabase:** create a project. In Authentication → Sign In / Providers, enable **Anonymous sign-ins**.
-2. **Environment:** `cp .env.example .env.local` and fill in the values (see below).
-3. **Database:** apply the four files in `supabase/migrations/` in order, either by pasting each into the Supabase SQL editor or with `./scripts/db-push.sh` (needs `SUPABASE_DB_URL` and podman).
-4. **Install and run:**
+## Screenshots
 
-   ```bash
-   npm install
-   npm run dev        # http://localhost:3000
-   npm test           # unit tests
-   ```
+Screenshots should show the actual deployed application, not mockups. No screenshot files are currently committed in this repository. Add current captures under `docs/screenshots/` and embed them here before final submission. Recommended captures:
 
-   Without Node on the host, the same commands run in a container through the wrapper:
+1. Trip overview and multi-stop route.
+2. People tab showing a late joiner.
+3. Expense form showing equal/exact split.
+4. Balances and final settlement summary.
+5. Mobile layout.
 
-   ```bash
-   ./scripts/n npm install
-   N_PORT=3000 ./scripts/n npm run dev -- -H 0.0.0.0   # http://127.0.0.1:3000
-   ./scripts/n npm test
-   ```
+## Technology stack
 
-### Environment variables
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16 App Router, TypeScript, Tailwind CSS 4, shadcn/ui (Base UI) |
+| Data and state | TanStack Query |
+| Backend | Supabase Postgres, Row Level Security, RPC, Anonymous Auth, Realtime |
+| AI | Gemini API through server-side Next.js routes |
+| Charts and maps | Recharts, React Leaflet, OpenStreetMap |
+| Routing and geocoding | OSRM, Photon / Nominatim |
+| Weather | Open-Meteo |
+| Hosting | Vercel |
+| Tests | Vitest |
 
-| Variable | Needed | Purpose |
-|---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | yes | Supabase publishable (anon) key; safe in the browser, access is controlled by RLS |
-| `NEXT_PUBLIC_ENABLE_GOOGLE_AUTH` | no | `true` shows "Continue with Google" (requires the Google provider in Supabase) |
-| `GEMINI_API_KEY` | no | Enables AI route drafts, stop ideas and AI-backed Magic add. The app works fully without it |
-| `GEMINI_MODEL` | no | Override the Gemini model id |
-| `SUPABASE_DB_URL` | local only | Used by `scripts/db-push.sh`; never set this on the host |
+### Architecture
 
-No service-role key is used anywhere. No keys are committed.
-
-### Deploy
-
-Import the repository in Vercel, add the environment variables above (not `SUPABASE_DB_URL`), deploy, then add the Vercel URL under Supabase → Authentication → URL Configuration.
-
-## Project layout
-
+```text
+Browser (Next.js client)
+  ├─ reads/writes ────────► Supabase Postgres (RLS)
+  ├─ database operations ─► Postgres RPC functions
+  ├─ live updates ◄──────── Supabase Realtime
+  └─ Next.js API routes ───► Gemini / geocoding / routing services
 ```
+
+## Local setup
+
+### Prerequisites
+
+- Node.js 20.9 or newer
+- A Supabase project
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/AayushPaikaray/trip-split-v2.git
+cd trip-split-v2
+npm install
+```
+
+### 2. Configure Supabase
+
+Create a Supabase project and enable **Anonymous sign-ins** under Authentication → Sign In / Providers.
+
+Copy `.env.example` to `.env.local` and provide the required values.
+
+### 3. Apply database migrations
+
+Apply the four SQL files in `supabase/migrations/` in numerical order using the Supabase SQL editor, or use `scripts/db-push.sh` with `SUPABASE_DB_URL` and Podman.
+
+### 4. Run locally
+
+```bash
+npm run dev
+npm test
+```
+
+Open http://localhost:3000.
+
+## Environment variables
+
+| Variable | Required | Purpose |
+|---|---:|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Supabase publishable key; database access is controlled by RLS |
+| `NEXT_PUBLIC_ENABLE_GOOGLE_AUTH` | No | Shows Google sign-in when the Google provider is configured in Supabase |
+| `GEMINI_API_KEY` | No | Enables Gemini-backed route drafts, stop ideas, and AI Magic Add |
+| `GEMINI_MODEL` | No | Optional Gemini model override |
+| `SUPABASE_DB_URL` | Local migration only | Used by `scripts/db-push.sh`; do not expose or configure as a public client variable |
+
+Never commit API keys or service-role secrets. Gemini calls are made server-side; do not expose the key through a `NEXT_PUBLIC_` variable.
+
+## Testing
+
+The repository includes **87 Vitest unit tests** for money and trip logic, as documented by the project. Run:
+
+```bash
+npm test
+```
+
+The test count is not a substitute for an end-to-end test of the deployed application. Before submission, manually verify:
+
+- A late joiner is excluded from earlier expenses by default.
+- A member marked as left is excluded from later expenses.
+- Equal split rounding sums exactly to the original total.
+- Exact split rejects a mismatch.
+- A payer included in the split is not shown as owing themselves.
+- Circular debts are simplified.
+- A second user sees trip edits and expense changes.
+- Concurrent edits surface a conflict rather than silently losing data.
+- Adding a stop between two existing stops preserves route order.
+- Changing a leg's travel mode persists and is visible to other members.
+- Core expense and settlement flows still work when Gemini is unavailable.
+
+**Known verification gap:** AI route drafting has failed in a recent production test and is not marked as verified. The deployed demo trip and basic application loading have been observed working; that does not certify every workflow above.
+
+## Project structure
+
+```text
 src/app/                 pages and API routes
 src/components/          UI by area (route, expenses, balances, members, summary, wrapped, trip)
 src/lib/money/           splitting, eligibility, balances, settlement, analytics, budget (+ tests)
-src/lib/trip/            dates, stop tagging, Magic-add parsing, Trip Wrapped stats (+ tests)
+src/lib/trip/            dates, stop tagging, Magic Add parsing, Trip Wrapped stats (+ tests)
 src/lib/geo/             distance and time estimates, weather
 supabase/migrations/     schema, RLS, RPC functions, demo trip
-SPEC.md                  the full product and technical specification this was built from
+SPEC.md                  product and technical specification
 ```
 
-## Libraries, services and tooling used
+## Libraries and tooling
 
-Next.js, React, Tailwind CSS, shadcn/ui, Base UI, lucide-react, TanStack Query, Supabase JS, zod, Recharts, Leaflet and React Leaflet, dnd-kit, qrcode.react, driver.js, html-to-image, date-fns, sonner, next-themes, Vitest. Scaffolded with `create-next-app` and the shadcn CLI.
+Next.js, React, Tailwind CSS, shadcn/ui, Base UI, lucide-react, TanStack Query, Supabase JS, Zod, Recharts, Leaflet / React Leaflet, dnd-kit, qrcode.react, driver.js, html-to-image, date-fns, sonner, next-themes, and Vitest. Scaffolded with `create-next-app` and the shadcn CLI.
 
-Built during the event window with AI assistance (Claude Code) for the specification and code.
+Built during the event window with AI assistance (Claude Code) for specification and code. Open-source libraries and boilerplate are used as declared tooling.
 
 ## Known limitations
 
-- One active window per member: someone who leaves and comes back is treated as present for the gap unless deselected on those expenses.
-- One currency per trip.
-- Travel times are estimates (road legs use OSRM; train, flight and walking use straight-line distance and typical speeds).
-- Viewing a trip needs a connection; there are no offline edits.
+- One active window per member; multiple separate join/leave periods are not modeled.
+- One currency per trip; no currency conversion.
+- Travel times are estimates, not live timetables.
+- Offline edits are not supported.
+- AI route drafting is currently not verified in production.
